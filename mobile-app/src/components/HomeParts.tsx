@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View,
   Text,
   Image,
-  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -23,71 +22,8 @@ import Animated, {
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../constants/theme";
-import { ALL_ID, promos } from "../data/menuData";
+import { ALL_ID } from "../data/menuData";
 import { useMenu } from "../data/menuStore";
-import PromoBanner from "./PromoBanner";
-
-// ===== PROMO SLIDER =====
-
-const SIDE_MARGIN = 16;
-const AUTO_SLIDE_MS = 4000;
-
-// Sliding promo banners with dots. It also moves to the next banner by itself.
-export function PromoSlider() {
-  const { width: screenWidth } = useWindowDimensions();
-  const slideWidth = screenWidth - SIDE_MARGIN * 2;
-
-  const listRef = useRef<FlatList>(null);
-  const activeRef = useRef(0); // current index, readable inside the timer
-  const [active, setActive] = useState(0); // current index, used to draw the dots
-
-  const goTo = (index: number) => {
-    activeRef.current = index;
-    setActive(index);
-  };
-
-  // Auto-slide to the next banner, and go back to the first after the last
-  useEffect(() => {
-    if (promos.length < 2) return;
-
-    const timer = setInterval(() => {
-      const next = (activeRef.current + 1) % promos.length;
-      listRef.current?.scrollToIndex({ index: next, animated: true });
-      goTo(next);
-    }, AUTO_SLIDE_MS);
-
-    return () => clearInterval(timer); // stop the timer when the screen closes
-  }, []);
-
-  return (
-    <View style={{ width: slideWidth, marginHorizontal: SIDE_MARGIN }}>
-      <FlatList
-        ref={listRef}
-        data={promos}
-        keyExtractor={(promo) => promo.id}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        getItemLayout={(_, index) => ({ length: slideWidth, offset: slideWidth * index, index })}
-        // When the user swipes by hand, update the dots
-        onMomentumScrollEnd={(event) => {
-          goTo(Math.round(event.nativeEvent.contentOffset.x / slideWidth));
-        }}
-        renderItem={({ item }) => (
-          <View style={{ width: slideWidth }}>
-            <PromoBanner title={item.title} subtitle={item.subtitle} image={item.image} />
-          </View>
-        )}
-      />
-
-      <View style={styles.dots}>
-        {promos.map((promo, index) => (
-          <View key={promo.id} style={[styles.dot, index === active && styles.dotActive]} />
-        ))}
-      </View>
-    </View>
-  );
-}
 
 // ===== CATEGORY DRAWER =====
 
@@ -150,9 +86,9 @@ type DrawerProps = {
 // Floating side card opened by the hamburger button: main categories that expand into sub-categories
 export function CategoryDrawer({ visible, name, onClose, onSelect }: DrawerProps) {
   const insets = useSafeAreaInsets();
-    const { getMainCategories, getSubCategories } = useMenu();
+  const { getMainCategories, getSubCategories } = useMenu();
   const { width } = useWindowDimensions();
-  const panelWidth = width * 0.8;
+  const panelWidth = Math.min(width * 0.8, 380);
 
   // Which main category is currently expanded (only one at a time)
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -291,12 +227,6 @@ export function CategoryDrawer({ visible, name, onClose, onSelect }: DrawerProps
 }
 
 const styles = StyleSheet.create({
-  // Slider
-  dots: { flexDirection: "row", justifyContent: "center", marginTop: 8, gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.border },
-  dotActive: { width: 20, backgroundColor: colors.maroon },
-
-  // Drawer
   overlay: { flex: 1 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
 

@@ -1,5 +1,5 @@
 // Types and small helpers for orders and notifications.
-// The data itself now comes from the backend API.
+// The data itself comes from the backend API.
 
 // Same names as the backend's Order.status
 export type OrderStatus =
@@ -34,6 +34,10 @@ export type Order = {
   collectedAt: string | null;
   items: OrderLine[];
   payment: OrderPayment | null; // null until the order is paid
+  // Only the staff screens receive these three
+  studentId?: string | null;
+  staffId?: string | null;
+  orderType?: "Online" | "Walk-in";
 };
 
 export type NotificationKind = "paid" | "confirmed" | "ready" | "cancelled";
@@ -79,6 +83,21 @@ export function formatWhen(iso: string) {
   if (sameDay(date, now)) return `Today, ${formatTime(iso)}`;
   if (sameDay(date, yesterday)) return `Yesterday, ${formatTime(iso)}`;
   return `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${formatTime(iso)}`;
+}
+
+// How many whole minutes have passed since this time
+export function minutesSince(iso: string) {
+  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+}
+
+// "just now" / "12 min ago" / "1 h 5 min ago"
+export function timeAgo(iso: string) {
+  const minutes = minutesSince(iso);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ${minutes % 60} min ago`;
+  return formatWhen(iso);
 }
 
 const PROVIDER_NAMES: Record<string, string> = {

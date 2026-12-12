@@ -13,9 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius } from "../constants/theme";
 import { useCart } from "../data/cartStore";
 import { useMenu } from "../data/menuStore";
+import { MAX_PER_ITEM } from "../constants/limits";
 
-// The server accepts at most 20 pieces of one item in an order
-const MAX_PER_ITEM = 20;
 
 export default function ItemDetail() {
   const router = useRouter();
@@ -131,8 +130,7 @@ export default function ItemDetail() {
           <View style={[styles.stockPill, { backgroundColor: stockBg }]}>
             <Text style={[styles.stockText, { color: stockColor }]}>{stockLabel}</Text>
           </View>
-
-          {/* Details card */}
+            {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
           <View style={styles.card}>
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Category</Text>
@@ -335,7 +333,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   stockText: { fontSize: 13, fontWeight: "700" },
-
+  description: { fontSize: 14, lineHeight: 21, color: colors.text, marginTop: 14 },
   card: {
     backgroundColor: colors.white,
     borderRadius: radius.lg,

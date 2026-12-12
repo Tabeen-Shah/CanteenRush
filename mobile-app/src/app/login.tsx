@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 
 import {
   View,
@@ -6,7 +6,6 @@ import {
   TextInput,
   Pressable,
   StyleSheet,
-  Alert,
   Image,
   ScrollView,
   KeyboardAvoidingView,
@@ -23,9 +22,15 @@ import AnimatedField from "../components/AnimatedField";
 import { postJson } from "../config";
 import { useAuth } from "../data/authStore";
 
+const WAVES_HEIGHT = 90;
+
+// The first screen of each role
+const homeFor = (role: string) =>
+  role === "staff" ? "/staff" : role === "admin" ? "/admin/dashboard" : "/home";
+
 export default function Login() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, user, ready } = useAuth();
 
   // Space taken by the status bar at the top of the screen
   const insets = useSafeAreaInsets();
@@ -34,13 +39,14 @@ export default function Login() {
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false); // true while we wait for the server
+  const [error, setError] = useState(""); // shown in red above the button (works on phone and browser)
 
   // True while the on-screen keyboard is open
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   // References for the password field and the scroll view
   const passwordRef = useRef<TextInput>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   // Track the keyboard so the waves can hide while the user is typing
   useEffect(() => {
@@ -53,6 +59,12 @@ export default function Login() {
     };
   }, []);
 
+  // Once somebody is logged in (a fresh login, or a login remembered by the browser),
+  // send him to the first screen of his role
+  useEffect(() => {
+    if (ready && user) router.replace(homeFor(user.role) as any);
+  }, [ready, user]);
+
   // Scroll to the bottom so the lower fields stay visible above the keyboard
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -60,15 +72,16 @@ export default function Login() {
     }, 250);
   };
 
-  // Check the form, then ask the backend to log the student in
+  // Check the form, then ask the backend to log the user in
   const handleLogin = async () => {
     if (loading) return; // ignore double taps
 
     if (!id.trim() || !password) {
-      Alert.alert("Missing details", "Please enter your ID and password.");
+      setError("Please enter your ID and password.");
       return;
     }
 
+    setError("");
     Keyboard.dismiss();
     setLoading(true);
 
@@ -77,132 +90,134 @@ export default function Login() {
     setLoading(false);
 
     if (!result.success || !result.data) {
-      Alert.alert("Login failed", result.error?.message ?? "Something went wrong.");
+      setError(result.error?.message ?? "Something went wrong.");
       return;
     }
 
-    // Remember the token and the student's name, then open Home
+    // Remember the token and the user; the effect above opens the right screen
     signIn(result.data.token, result.data.user);
-    // Send each role to its own first screen
-        const role = result.data.user.role;
-        if (role === "staff") router.replace("/staff");
-        else if (role === "admin") router.replace("/admin/dashboard");
-       else router.replace("/home");
   };
+
+  const screen = (
+    // paddingTop keeps the scrolling content below the status bar
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Bottom orange decorative waves (hidden while typing) */}
+      {!keyboardOpen && (
+        <Svg
+          style={styles.waves}
+          width="100%"
+          height={WAVES_HEIGHT}
+          viewBox="0 0 400 90"
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        >
+          <Path
+            d="M0 35 C80 5 145 20 220 38 S340 48 400 25 L400 90 L0 90 Z"
+            fill={colors.orangeLight}
+            opacity={0.5}
+          />
+          <Path
+            d="M0 48 C80 25 155 48 230 48 S340 35 400 45 L400 90 L0 90 Z"
+            fill={colors.orange}
+            opacity={0.8}
+          />
+          <Path
+            d="M0 62 C90 48 160 68 240 60 S350 55 400 62 L400 90 L0 90 Z"
+            fill={colors.orangeDark}
+          />
+        </Svg>
+      )}
+
+      {/* Scrollable login content. Its bottom edge stops above the waves, so nothing overlaps them. */}
+      <ScrollView
+        ref={scrollRef}
+        style={[styles.scroll, !keyboardOpen && { marginBottom: WAVES_HEIGHT }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.form}>
+          {/* App logo (no animation) */}
+          <Image
+            source={require("../../assets/images/cr-logo-white.png")}
+            style={styles.logo}
+            resizeMode="contain"
+          />
+
+          {/* Heading */}
+          <Text style={styles.heading}>Welcome Back!</Text>
+          <Text style={styles.subheading}>Log in to continue</Text>
+
+          {/* Login ID input */}
+          <AnimatedField
+            index={0}
+            icon="person-outline"
+            placeholder="Login ID"
+            value={id}
+            onChangeText={setId}
+            autoCapitalize="characters"
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => (passwordRef.current as any)?.focus()}
+          />
+
+          {/* Password input (the eye toggle is built into AnimatedField) */}
+          <AnimatedField
+            index={1}
+            inputRef={passwordRef}
+            icon="lock-closed-outline"
+            placeholder="Password"
+            value={password}
+            onChangeText={setPassword}
+            isPassword
+            returnKeyType="done"
+            onFocus={scrollToBottom}
+            onSubmitEditing={handleLogin}
+          />
+            <Pressable onPress={() => router.push("/forgot-password" as any)} hitSlop={8} style={styles.forgotWrap}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </Pressable>
+          {/* Error message (instead of an alert, because alerts do not work in the browser) */}
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          {/* Login button (greyed out while waiting for the server) */}
+          <Pressable
+            style={[styles.button, loading && styles.buttonLoading]}
+            onPress={handleLogin}
+            disabled={loading}
+          >
+            <Text style={styles.buttonText}>{loading ? "Logging in..." : "Login"}</Text>
+          </Pressable>
+
+          {/* OR divider */}
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.orText}>OR</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          {/* Go to the signup screen */}
+          <Pressable style={styles.borderButton} onPress={() => router.push("/signup")}>
+            <Text style={styles.borderButtonText}>Create New Account</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </View>
+  );
 
   return (
     <KeyboardAvoidingView
       style={styles.screen}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        {/* paddingTop keeps the scrolling content below the status bar */}
-        <View style={[styles.container, { paddingTop: insets.top }]}>
-
-          {/* Bottom orange decorative waves (hidden while typing) */}
-          {!keyboardOpen && (
-            <Svg
-              style={styles.waves}
-              width="100%"
-              height="90"
-              viewBox="0 0 400 90"
-              preserveAspectRatio="none"
-              pointerEvents="none"
-            >
-              <Path
-                d="M0 35 C80 5 145 20 220 38 S340 48 400 25 L400 90 L0 90 Z"
-                fill={colors.orangeLight}
-                opacity={0.5}
-              />
-              <Path
-                d="M0 48 C80 25 155 48 230 48 S340 35 400 45 L400 90 L0 90 Z"
-                fill={colors.orange}
-                opacity={0.8}
-              />
-              <Path
-                d="M0 62 C90 48 160 68 240 60 S350 55 400 62 L400 90 L0 90 Z"
-                fill={colors.orangeDark}
-              />
-            </Svg>
-          )}
-
-          {/* Scrollable login content */}
-          <ScrollView
-            ref={scrollRef}
-            style={styles.scroll}
-            contentContainerStyle={[
-              styles.content,
-              { paddingBottom: keyboardOpen ? 16 : 110 }, // leave room for the waves
-            ]}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            showsVerticalScrollIndicator={false}
-          >
-            <View style={styles.form}>
-
-              {/* App logo (no animation) */}
-              <Image
-                source={require("../../assets/images/cr-logo-white.png")}
-                style={styles.logo}
-                resizeMode="contain"
-              />
-
-              {/* Heading */}
-              <Text style={styles.heading}>Welcome Back!</Text>
-              <Text style={styles.subheading}>Log in to continue</Text>
-
-              {/* Login ID input */}
-              <AnimatedField
-                index={0}
-                icon="person-outline"
-                placeholder="Login ID"
-                value={id}
-                onChangeText={setId}
-                autoCapitalize="characters"
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-              />
-
-              {/* Password input (the eye toggle is built into AnimatedField) */}
-              <AnimatedField
-                index={1}
-                inputRef={passwordRef}
-                icon="lock-closed-outline"
-                placeholder="Password"
-                value={password}
-                onChangeText={setPassword}
-                isPassword
-                returnKeyType="done"
-                onFocus={scrollToBottom}
-                onSubmitEditing={handleLogin}
-              />
-
-              {/* Login button (greyed out while waiting for the server) */}
-              <Pressable
-                style={[styles.button, loading && styles.buttonLoading]}
-                onPress={handleLogin}
-                disabled={loading}
-              >
-                <Text style={styles.buttonText}>{loading ? "Logging in..." : "Login"}</Text>
-              </Pressable>
-
-              {/* OR divider */}
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.orText}>OR</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              {/* Go to the signup screen */}
-              <Pressable style={styles.borderButton} onPress={() => router.push("/signup")}>
-                <Text style={styles.borderButtonText}>Create New Account</Text>
-              </Pressable>
-
-            </View>
-          </ScrollView>
-        </View>
-      </TouchableWithoutFeedback>
+      {/* On the phone, tapping an empty area closes the keyboard.
+          In the browser this wrapper blocks the clicks on the input boxes, so it is skipped there. */}
+      {Platform.OS === "web" ? (
+        screen
+      ) : (
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>{screen}</TouchableWithoutFeedback>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -229,12 +244,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 24,
-    paddingTop: 28,
+    paddingVertical: 20,
   },
 
-  // Wrapper for all form elements
+  // Wrapper for all form elements (it does not stretch across a wide laptop screen)
   form: {
     width: "100%",
+    maxWidth: 420,
     alignItems: "center",
   },
 
@@ -245,7 +261,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     width: "100%",
-    height: 90,
+    height: WAVES_HEIGHT,
   },
 
   // App logo
@@ -273,6 +289,15 @@ const styles = StyleSheet.create({
     textAlign: "left",
   },
 
+  // Red error text above the login button
+  error: {
+    width: "100%",
+    fontSize: 13,
+    fontWeight: "600",
+    color: colors.red,
+    marginBottom: 8,
+  },
+
   // Main login button
   button: {
     width: "100%",
@@ -285,7 +310,8 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   buttonLoading: { opacity: 0.6 },
-
+    forgotWrap: { width: "100%", alignItems: "flex-end", marginTop: -4, marginBottom: 10 },
+  forgotText: { fontSize: 13, fontWeight: "700", color: colors.orangeDark },
   buttonText: {
     fontSize: 16,
     fontWeight: "700",

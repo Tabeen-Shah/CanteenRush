@@ -1,3 +1,25 @@
-node_modules/
-.env
+
 uploads/
+
+# Secrets: never push these
+.env
+.env.*
+!.env.example
+
+# Packages (installed again on Render / by npm install)
+node_modules/
+
+# Pictures uploaded while testing (Render's disk is temporary anyway)
+backend/uploads/
+
+# Expo / build files
+mobile-app/.expo/
+mobile-app/dist/
+mobile-app/web-build/
+mobile-app/android/
+mobile-app/ios/
+
+# Logs and system files
+*.log
+.DS_Store
+Thumbs.db

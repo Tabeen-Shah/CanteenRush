@@ -49,8 +49,6 @@ function LinkRow({ icon, title, onPress }: { icon: IconName; title: string; onPr
   );
 }
 
-const comingSoon = () => Alert.alert("Coming soon", "This feature will be added later.");
-
 export default function Profile() {
   const router = useRouter();
   const { user, signOut } = useAuth();
@@ -102,7 +100,7 @@ export default function Profile() {
             <Text style={styles.name}>{user?.name ?? "Student"}</Text>
             <Text style={styles.studentId}>{user?.studentId ?? ""}</Text>
 
-            <Pressable style={styles.editButton} onPress={comingSoon}>
+            <Pressable style={styles.editButton} onPress={() => router.push("/edit-profile" as any)}>
               <Ionicons name="create-outline" size={16} color={colors.orangeDark} />
               <Text style={styles.editText}>Edit Profile</Text>
             </Pressable>
@@ -130,7 +128,7 @@ export default function Profile() {
             </Animated.View>
             <View style={styles.divider} />
             <Animated.View entering={FadeInDown.delay(580).duration(350)}>
-                            <LinkRow
+              <LinkRow
                 icon="card-outline"
                 title="Payment History"
                 onPress={() => router.push("/payment-history" as any)}
@@ -138,11 +136,23 @@ export default function Profile() {
             </Animated.View>
             <View style={styles.divider} />
             <Animated.View entering={FadeInDown.delay(660).duration(350)}>
-              <LinkRow icon="help-circle-outline" title="Help & Support" onPress={comingSoon} />
+              <LinkRow
+                icon="lock-closed-outline"
+                title="Change Password"
+                onPress={() => router.push("/change-password" as any)}
+              />
+            </Animated.View>
+            <View style={styles.divider} />
+            <Animated.View entering={FadeInDown.delay(740).duration(350)}>
+              <LinkRow
+                icon="help-circle-outline"
+                title="Help & Support"
+                onPress={() => router.push("/help" as any)}
+              />
             </Animated.View>
           </Animated.View>
 
-          <Animated.View entering={FadeInDown.delay(740).duration(400)} style={styles.logoutWrap}>
+          <Animated.View entering={FadeInDown.delay(820).duration(400)} style={styles.logoutWrap}>
             <Pressable style={styles.logoutButton} onPress={confirmLogout}>
               <Ionicons name="log-out-outline" size={20} color={colors.white} />
               <Text style={styles.logoutText}>Logout</Text>

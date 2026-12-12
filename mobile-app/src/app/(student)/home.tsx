@@ -1,17 +1,16 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { View, Text, Image, Pressable, ScrollView, StyleSheet } from "react-native";
-import { useAuth } from "../../data/authStore";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "../../data/authStore";
 import { colors } from "../../constants/theme";
 import { ALL_ID } from "../../data/menuData";
 import { useMenu } from "../../data/menuStore";
 import CategoryChips from "../../components/CategoryChips";
 import MenuItemCard from "../../components/MenuItemCard";
-import { CategoryDrawer, PromoSlider } from "../../components/HomeParts";
-
-
+import PromoSlider from "../../components/PromoSlider";
+import { CategoryDrawer } from "../../components/HomeParts";
 
 // Greeting changes with the time of day
 const getGreeting = () => {
@@ -23,12 +22,19 @@ const getGreeting = () => {
 
 export default function Home() {
   const router = useRouter();
-    // First name of the logged-in student (for example "Tabeen" from "Tabeen Shah")
   const { user } = useAuth();
-    const { items: menuItems, getMainCategories } = useMenu();
+  const { items: menuItems, getMainCategories, reload } = useMenu();
+  // First name of the logged-in student (for example "Tabeen" from "Tabeen Shah")
   const studentName = user?.name.split(" ")[0] ?? "Student";
   const insets = useSafeAreaInsets();
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Every time Home is opened, get the latest menu (what the staff changed shows up)
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+    }, [reload])
+  );
 
   // All + main categories, shown as chips
   const chips = [{ id: ALL_ID, name: "All" }, ...getMainCategories()];
@@ -64,8 +70,8 @@ export default function Home() {
           </View>
 
           <Pressable hitSlop={10} onPress={() => router.push("/notifications")}>
-  <Ionicons name="notifications-outline" size={24} color={colors.white} />
-</Pressable>
+            <Ionicons name="notifications-outline" size={24} color={colors.white} />
+          </Pressable>
         </View>
 
         <Text style={styles.greeting}>{getGreeting()}</Text>
@@ -103,12 +109,7 @@ export default function Home() {
           contentContainerStyle={styles.popularRow}
         >
           {popularItems.map((item) => (
-            <MenuItemCard
-              key={item.id}
-              item={item}
-              layout="tile"
-              onAdd={(selected) => console.log("Add to cart:", selected.name)} // TODO: cart
-            />
+            <MenuItemCard key={item.id} item={item} layout="tile" />
           ))}
         </ScrollView>
       </ScrollView>
@@ -134,7 +135,7 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 
   brandRow: { flexDirection: "row", alignItems: "center" },
-  brandLogo: { width: 57, height: 54, marginRight: 8 , marginVertical: -10},
+  brandLogo: { width: 57, height: 54, marginRight: 8, marginVertical: -10 },
   brand: { fontSize: 20, fontWeight: "800", color: colors.white },
   brandRush: { color: colors.orange },
 

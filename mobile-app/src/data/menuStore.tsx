@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { getJson } from "../config";
+import { getJson, imageUri } from "../config";
 import { useAuth } from "./authStore";
 import { ALL_ID, type Category, type MenuItem } from "./menuData";
 
@@ -17,6 +17,8 @@ type ServerItem = {
   name: string;
   category: string;
   subCategory: string;
+  description?: string;
+  imageUrl?: string; // e.g. "/uploads/menu/ab12cd.jpg"
   price: number;
   stockQty: number;
   isAvailable: boolean;
@@ -28,7 +30,7 @@ type MenuContextValue = {
   categories: Category[];
   loading: boolean;
   error: string | null;
-  reload: () => void;
+  reload: () => Promise<void>;
   getMainCategories: () => Category[];
   getSubCategories: (parentId: string) => Category[];
   getItemsForCategory: (categoryId: string) => MenuItem[];
@@ -73,6 +75,9 @@ function buildMenu(serverItems: ServerItem[]) {
       stock: s.isAvailable ? s.stockQty : 0,
       categoryId,
       isPopular: s.isPopular,
+      description: s.description,
+      // The picture is loaded from the server; no picture = the app shows an icon
+      image: s.imageUrl ? { uri: imageUri(s.imageUrl) } : undefined,
     });
   }
 

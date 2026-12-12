@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { useRouter } from "expo-router";
 import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radius } from "../constants/theme";
@@ -30,6 +31,7 @@ const KIND_STYLE: Record<
 };
 
 export default function Notifications() {
+  const router = useRouter();
   const { token } = useAuth();
 
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -111,7 +113,14 @@ export default function Notifications() {
                   <Animated.View entering={FadeInDown.delay(Math.min(index, 6) * 70).duration(400)}>
                     <Pressable
                       style={[styles.card, !item.read && styles.cardUnread]}
-                      onPress={() => markRead(item.id)}
+                      onPress={() => {
+                        markRead(item.id);
+                        // Ready: pickup screen. Everything else: Track Order screen.
+                        router.push({
+                          pathname: item.kind === "ready" ? "/ready-pickup" : "/track-order",
+                          params: { id: item.orderId },
+                        } as any);
+                      }}
                     >
                       <View style={[styles.iconCircle, { backgroundColor: kind.bg }]}>
                         <Ionicons name={kind.icon} size={22} color={kind.color} />

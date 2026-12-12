@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -6,25 +6,29 @@ import {
   ScrollView,
   Switch,
   Modal,
+  Image,
   ActivityIndicator,
   StyleSheet,
-  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radius } from "../../constants/theme";
-import { getJson, sendAuth } from "../../config";
+import { getJson, imageUri, sendAuth } from "../../config";
 import { useAuth } from "../../data/authStore";
+import { useColumns } from "../../hooks/useColumns";
 import ScreenHeader from "../../components/ScreenHeader";
 import ProductForm, { type ServerItem } from "../../components/ProductForm";
+import { LOW_STOCK_LEVEL } from "../../constants/limits";
 
-const LOW_STOCK = 5; // at or below this number the stock is shown in red
+const LOW_STOCK = LOW_STOCK_LEVEL; // at or below this number the stock is shown in red
 const ALL = "__ALL__";
 const LOW = "__LOW__";
 
 export default function ManageMenu() {
   const { token } = useAuth();
-  const { width } = useWindowDimensions();
-  const columns = width >= 900 ? 2 : 1;
+  const { width, columns } = useColumns();
+
+  // Every card gets the same width, so the cards never stretch or overlap
+  const cellWidth = `${100 / columns}%` as `${number}%`;
 
   const [items, setItems] = useState<ServerItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -115,34 +119,41 @@ export default function ManageMenu() {
     const low = item.stockQty <= LOW_STOCK;
     const stockText = item.stockQty <= 0 ? "Out of stock" : `${item.stockQty} left`;
     return (
-      <View key={item.itemId} style={[styles.card, { width: columns === 2 ? "49%" : "100%" }]}>
-        <View style={styles.cardTop}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
-            <Text style={styles.meta}>{item.itemId}</Text>
-            <Text style={styles.price}>Rs. {item.price}</Text>
-            <Text style={[styles.stock, low && styles.stockLow]}>{stockText}</Text>
+      <View key={item.itemId} style={{ width: cellWidth, padding: 6 }}>
+        <View style={[styles.card, !item.isAvailable && styles.cardHidden]}>
+          <View style={styles.cardTop}>
+            {/* Small picture (only when the staff added one) */}
+            {item.imageUrl ? (
+              <Image source={{ uri: imageUri(item.imageUrl) }} style={styles.thumb} resizeMode="cover" />
+            ) : null}
+            <View style={styles.cardInfo}>
+              <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+              <Text style={styles.meta}>{item.itemId}</Text>
+              <Text style={styles.price}>Rs. {item.price}</Text>
+              <Text style={[styles.stock, low && styles.stockLow]}>{stockText}</Text>
+              {!item.isAvailable && <Text style={styles.hiddenNote}>Students cannot see this item.</Text>}
+            </View>
+            <View style={styles.switchBox}>
+              <Switch
+                value={item.isAvailable}
+                onValueChange={(v) => toggleAvailable(item, v)}
+                trackColor={{ false: colors.border, true: colors.maroon }}
+                thumbColor={colors.white}
+                {...({ activeThumbColor: colors.white } as any)}
+              />
+              <Text style={styles.switchLabel}>{item.isAvailable ? "Available" : "Hidden"}</Text>
+            </View>
           </View>
-          <View style={styles.switchBox}>
-            <Switch
-              value={item.isAvailable}
-              onValueChange={(v) => toggleAvailable(item, v)}
-              trackColor={{ false: colors.border, true: colors.maroon }}
-              thumbColor={colors.white}
-              {...({ activeThumbColor: colors.white } as any)}
-            />
-            <Text style={styles.switchLabel}>{item.isAvailable ? "Available" : "Hidden"}</Text>
+          <View style={styles.actions}>
+            <Pressable style={styles.actionButton} onPress={() => openEdit(item)}>
+              <Ionicons name="create-outline" size={18} color={colors.maroon} />
+              <Text style={styles.actionText}>Edit</Text>
+            </Pressable>
+            <Pressable style={[styles.actionButton, styles.deleteButton]} onPress={() => setDeleting(item)}>
+              <Ionicons name="trash-outline" size={18} color={colors.red} />
+              <Text style={[styles.actionText, { color: colors.red }]}>Delete</Text>
+            </Pressable>
           </View>
-        </View>
-        <View style={styles.actions}>
-          <Pressable style={styles.actionButton} onPress={() => openEdit(item)}>
-            <Ionicons name="create-outline" size={18} color={colors.maroon} />
-            <Text style={styles.actionText}>Edit</Text>
-          </Pressable>
-          <Pressable style={[styles.actionButton, styles.deleteButton]} onPress={() => setDeleting(item)}>
-            <Ionicons name="trash-outline" size={18} color={colors.red} />
-            <Text style={[styles.actionText, { color: colors.red }]}>Delete</Text>
-          </Pressable>
         </View>
       </View>
     );
@@ -164,22 +175,27 @@ export default function ManageMenu() {
 
   return (
     <View style={styles.screen}>
-      <ScreenHeader title="Manage Menu">
-        <Pressable style={styles.addButton} onPress={openNew}>
-          <Ionicons name="add" size={20} color={colors.maroon} />
-          <Text style={styles.addText}>New Product</Text>
-        </Pressable>
-      </ScreenHeader>
+      <ScreenHeader title="Manage Menu" />
 
       {/* overflow hidden: cards are clipped by the rounded corners and never overlap the header */}
       <View style={styles.body}>
-        {/* Category chips */}
-        <View style={styles.chipBar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+        {/* Category chips on the left, "New Product" always visible on the right */}
+        <View style={styles.topBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chipRow}
+          >
             {chip(ALL, `All (${items.length})`)}
             {chip(LOW, `Low Stock (${lowItems.length})`, true)}
             {categories.map((c) => chip(c, `${c} (${items.filter((i) => i.category === c).length})`))}
           </ScrollView>
+
+          <Pressable style={styles.addButton} onPress={openNew}>
+            <Ionicons name="add" size={20} color={colors.white} />
+            <Text style={styles.addText}>{width >= 700 ? "New Product" : "New"}</Text>
+          </Pressable>
         </View>
 
         <ScrollView contentContainerStyle={styles.content}>
@@ -237,19 +253,6 @@ export default function ManageMenu() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.maroon },
 
-  addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    backgroundColor: colors.cream,
-    borderRadius: radius.md,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginTop: 14,
-    gap: 6,
-  },
-  addText: { fontSize: 15, fontWeight: "700", color: colors.maroon },
-
   body: {
     flex: 1,
     backgroundColor: colors.cream,
@@ -258,12 +261,27 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
 
-  chipBar: { paddingTop: 14, paddingBottom: 4 },
+  // Chips (scroll sideways) and the New Product button in one row
+  topBar: { flexDirection: "row", alignItems: "center", paddingTop: 14, paddingBottom: 4, paddingRight: 16 },
+  chipScroll: { flex: 1 },
   chipRow: { paddingHorizontal: 16, gap: 8 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1.5 },
   chipText: { fontSize: 14, fontWeight: "700" },
 
-  content: { padding: 16, width: "100%", maxWidth: 1000, alignSelf: "center" },
+  addButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: colors.maroon,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    marginLeft: 8,
+    gap: 4,
+  },
+  addText: { fontSize: 14, fontWeight: "700", color: colors.white },
+
+  // The content stays in the middle and never gets wider than 1200
+  content: { padding: 16, width: "100%", maxWidth: 1200, alignSelf: "center" },
   message: { fontSize: 14, fontWeight: "600", marginBottom: 8 },
   empty: { textAlign: "center", color: colors.muted, marginTop: 40 },
 
@@ -276,9 +294,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: colors.orange,
   },
-  subTitle: { fontSize: 14, fontWeight: "700", color: colors.muted, marginTop: 8, marginBottom: 6 },
+  subTitle: { fontSize: 14, fontWeight: "700", color: colors.muted, marginTop: 8, marginBottom: 2 },
 
-  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12, marginTop: 4 },
+  // Each card sits in a cell of equal width (the cell has a little padding for the gap)
+  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -6, marginTop: 4 },
   card: {
     backgroundColor: colors.white,
     borderRadius: radius.lg,
@@ -286,12 +305,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     padding: 12,
   },
+  cardHidden: { opacity: 0.75 },
   cardTop: { flexDirection: "row", alignItems: "flex-start" },
+  thumb: { width: 56, height: 56, borderRadius: 12, marginRight: 10 },
+  cardInfo: { flex: 1, minWidth: 0 },
   name: { fontSize: 16, fontWeight: "700", color: colors.text },
   meta: { fontSize: 12, color: colors.muted, marginTop: 2 },
   price: { fontSize: 14, fontWeight: "700", color: colors.maroon, marginTop: 4 },
   stock: { fontSize: 13, fontWeight: "600", color: colors.muted, marginTop: 2 },
   stockLow: { color: colors.red },
+  hiddenNote: { fontSize: 12, color: colors.muted, marginTop: 4 },
   switchBox: { alignItems: "center", marginLeft: 8 },
   switchLabel: { fontSize: 11, color: colors.muted, marginTop: 2 },
 

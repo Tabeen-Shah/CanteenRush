@@ -1,11 +1,14 @@
+const fs = require("fs");
+const path = require("path");
 const { z } = require("zod");
 const MenuItem = require("../models/MenuItem");
+const { sendError, issuesToDetails } = require("../utils/respond");
+const { UPLOAD_DIR } = require("../middleware/uploadImage");
 
-const sendError = (res, status, code, message, details) =>
-  res.status(status).json({ success: false, error: { code, message, details } });
-
-const issuesToDetails = (error) =>
-  error.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message }));
+// Deletes a picture file from the disk (only inside our uploads folder)
+const removeFile = (imageUrl) => {
+  if (imageUrl) fs.unlink(path.join(UPLOAD_DIR, path.basename(imageUrl)), () => {});
+};
 
 // ============================ READ (every logged-in user) ============================
 
@@ -17,7 +20,9 @@ exports.getMenu = async (req, res) => {
   // Only plain text is accepted, so nobody can sneak in database commands
   if (typeof category === "string" && category) filter.category = category;
   if (typeof subCategory === "string" && subCategory) filter.subCategory = subCategory;
-  if (available === "true") filter.isAvailable = true;
+
+  // Students never see a Hidden item (staff can switch an item off, e.g. when the gas is finished)
+  if (req.user.role === "student" || available === "true") filter.isAvailable = true;
 
   if (typeof search === "string" && search.trim()) {
     // Escape special characters, then match the name in any letter case
@@ -33,7 +38,9 @@ exports.getMenu = async (req, res) => {
 // GET /api/v1/menu/:itemId
 exports.getMenuItem = async (req, res) => {
   const item = await MenuItem.findOne({ itemId: req.params.itemId.toUpperCase() });
-  if (!item) return sendError(res, 404, "NOT_FOUND", "Item not found.");
+  if (!item || (req.user.role === "student" && !item.isAvailable)) {
+    return sendError(res, 404, "NOT_FOUND", "Item not found.");
+  }
 
   res.json({ success: true, data: { item } });
 };
@@ -138,10 +145,46 @@ exports.setAvailability = async (req, res) => {
   res.json({ success: true, data: { item } });
 };
 
-// DELETE /api/v1/menu/:itemId : remove a product
+// POST /api/v1/menu/:itemId/image  (form field "image") : set or replace the picture
+exports.setImage = async (req, res) => {
+  if (!req.file) {
+    return sendError(res, 400, "VALIDATION_ERROR", "Choose a JPG, PNG or WEBP photo.");
+  }
+
+  const itemId = req.params.itemId.toUpperCase();
+  const old = await MenuItem.findOne({ itemId }).select("imageUrl");
+  if (!old) {
+    fs.unlink(req.file.path, () => {}); // no product, so the uploaded file is not needed
+    return sendError(res, 404, "NOT_FOUND", "Item not found.");
+  }
+
+  const item = await MenuItem.findOneAndUpdate(
+    { itemId },
+    { imageUrl: `/uploads/menu/${req.file.filename}` },
+    { new: true }
+  );
+  removeFile(old.imageUrl); // the old picture is not needed any more
+
+  res.json({ success: true, data: { item } });
+};
+
+// DELETE /api/v1/menu/:itemId/image : remove the picture
+exports.removeImage = async (req, res) => {
+  const itemId = req.params.itemId.toUpperCase();
+  const old = await MenuItem.findOne({ itemId }).select("imageUrl");
+  if (!old) return sendError(res, 404, "NOT_FOUND", "Item not found.");
+
+  const item = await MenuItem.findOneAndUpdate({ itemId }, { imageUrl: "" }, { new: true });
+  removeFile(old.imageUrl);
+
+  res.json({ success: true, data: { item } });
+};
+
+// DELETE /api/v1/menu/:itemId : remove a product (and its picture)
 exports.deleteItem = async (req, res) => {
   const item = await MenuItem.findOneAndDelete({ itemId: req.params.itemId.toUpperCase() });
   if (!item) return sendError(res, 404, "NOT_FOUND", "Item not found.");
 
+  removeFile(item.imageUrl);
   res.json({ success: true, data: { message: "Item deleted." } });
 };

@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -57,6 +57,7 @@ type CardProps = {
 // One order card.
 // Normal tap: show or hide the details. Long-press: start selecting (like WhatsApp).
 function OrderCard({ order, index, selecting, selected, onLongPress, onToggleSelect }: CardProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const badge = statusStyles[order.status];
   const deletable = canDelete(order);
@@ -155,6 +156,19 @@ function OrderCard({ order, index, selecting, selected, onLongPress, onToggleSel
             {order.readyAt && <Text style={styles.meta}>Ready: {formatTime(order.readyAt)}</Text>}
             {order.collectedAt && (
               <Text style={styles.meta}>Collected: {formatTime(order.collectedAt)}</Text>
+            )}
+
+            {/* Opens the Track Order screen of this order */}
+            {order.status !== "CANCELLED" && (
+              <Pressable
+                style={styles.trackButton}
+                onPress={() =>
+                  router.push({ pathname: "/track-order", params: { id: order.orderId } } as any)
+                }
+              >
+                <Ionicons name="navigate-outline" size={16} color={colors.white} />
+                <Text style={styles.trackText}>Track Order</Text>
+              </Pressable>
             )}
           </Animated.View>
         )}
@@ -418,6 +432,19 @@ const styles = StyleSheet.create({
   itemName: { fontSize: 14, color: colors.text },
   itemPrice: { fontSize: 14, fontWeight: "600", color: colors.text },
   meta: { fontSize: 13, color: colors.muted, marginTop: 6 },
+
+  // Track Order button inside the opened card
+  trackButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.maroon,
+  },
+  trackText: { fontSize: 14, fontWeight: "700", color: colors.white },
 
   empty: { alignItems: "center", marginTop: 60, paddingHorizontal: 32 },
   emptyTitle: { fontSize: 18, fontWeight: "800", color: colors.maroon, marginTop: 12 },

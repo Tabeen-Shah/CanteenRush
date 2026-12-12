@@ -4,13 +4,8 @@ const { z } = require("zod");
 const Student = require("../models/Student");
 const Staff = require("../models/Staff");
 const Admin = require("../models/Admin");
-
-// Standard error response used by every endpoint
-const sendError = (res, status, code, message, details) =>
-  res.status(status).json({ success: false, error: { code, message, details } });
-
-const issuesToDetails = (error) =>
-  error.issues.map((issue) => ({ field: issue.path.join("."), message: issue.message }));
+const { sendError, issuesToDetails } = require("../utils/respond");
+const { nameRule, contactRule, passwordRule } = require("../utils/rules");
 
 // ---------- How the system knows WHO is logging in: the shape of the ID ----------
 // To change an ID format later, change only this list.
@@ -22,8 +17,6 @@ const ID_PATTERNS = [
 const roleFromId = (id) => ID_PATTERNS.find((pattern) => pattern.regex.test(id))?.role ?? null;
 
 // ---------- One table that describes the 3 kinds of users ----------
-// Model = the database collection, idField = the login ID field,
-// loginFields = what the login answer returns, profileFields = what /me returns
 const ROLES = {
   student: {
     Model: Student,
@@ -57,19 +50,6 @@ const makeToken = (role, id) =>
 // is the same and an attacker cannot find out which IDs are registered.
 const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
 
-// ---------- Shared rules ----------
-const nameRule = z
-  .string()
-  .trim()
-  .regex(/^[A-Za-z][A-Za-z .'-]{2,}$/, "Enter the full name (letters only).");
-const contactRule = z
-  .string()
-  .trim()
-  .regex(/^03\d{9}$/, "Enter an 11-digit number starting with 03.");
-const passwordRule = z
-  .string()
-  .regex(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/, "At least 8 characters, with a letter and a number.");
-
 // ---------- Student signup (only students sign up by themselves) ----------
 const studentSchema = z.object({
   name: nameRule,
@@ -83,6 +63,15 @@ const studentSchema = z.object({
   password: passwordRule,
 });
 
+// The answer when the ID or the email is already registered (the field shows the message)
+const duplicateError = (res, field) => {
+  const message =
+    field === "studentId"
+      ? "An account with this Student ID already exists. Please log in."
+      : "This email is already registered with another account.";
+  return sendError(res, 409, "DUPLICATE", message, [{ field, message }]);
+};
+
 // POST /api/v1/auth/register/student
 exports.registerStudent = async (req, res) => {
   const parsed = studentSchema.safeParse(req.body);
@@ -94,18 +83,24 @@ exports.registerStudent = async (req, res) => {
 
   // Stop duplicates before saving
   const exists = await Student.findOne({ $or: [{ studentId }, { email }] });
-  if (exists) {
-    return sendError(res, 409, "DUPLICATE", "This ID or email is already registered.");
-  }
+  if (exists) return duplicateError(res, exists.studentId === studentId ? "studentId" : "email");
 
   // Never store the real password, only its hash
   const hashed = await bcrypt.hash(password, 10);
-  const student = await Student.create({ name, studentId, email, contact, password: hashed });
 
-  res.status(201).json({
-    success: true,
-    data: { user: { studentId: student.studentId, name: student.name, email: student.email } },
-  });
+  try {
+    const student = await Student.create({ name, studentId, email, contact, password: hashed });
+    res.status(201).json({
+      success: true,
+      data: { user: { studentId: student.studentId, name: student.name, email: student.email } },
+    });
+  } catch (error) {
+    // Two signups at the same moment: the database refuses the second one
+    if (error.code === 11000) {
+      return duplicateError(res, error.keyPattern?.email ? "email" : "studentId");
+    }
+    throw error;
+  }
 };
 
 // ---------- ONE login for everybody ----------

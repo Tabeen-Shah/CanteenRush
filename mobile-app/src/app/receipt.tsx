@@ -19,7 +19,7 @@ import Animated, {
   withDelay,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius } from "../constants/theme";
 
@@ -55,10 +55,11 @@ const T_PILL = 1700;
 const T_CARD = 1800;
 const T_ROWS = 1950;
 
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 const BADGE_SIZE = 124;
+// The ring as a path that already starts at the top, so nothing has to be rotated
+const RING_PATH = "M50 4 a46 46 0 1 1 0 92 a46 46 0 1 1 0 -92";
 const RING_LENGTH = 2 * Math.PI * 46; // length of the circle line (radius 46)
 const TICK_LENGTH = 70; // a little longer than the real tick, so it draws fully
 
@@ -102,17 +103,13 @@ function SuccessBadge() {
       {/* Front side: orange ring and white tick on the maroon background */}
       <Animated.View style={[styles.face, frontStyle]}>
         <Svg width={BADGE_SIZE} height={BADGE_SIZE} viewBox="0 0 100 100">
-          <AnimatedCircle
-            cx="50"
-            cy="50"
-            r="46"
+          <AnimatedPath
+            d={RING_PATH}
             stroke={colors.orange}
             strokeWidth={4}
             fill="none"
             strokeLinecap="round"
             strokeDasharray={RING_LENGTH}
-            rotation="-90"
-            origin="50, 50"
             animatedProps={ringProps}
           />
           <AnimatedPath

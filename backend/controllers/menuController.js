@@ -1,14 +1,7 @@
-const fs = require("fs");
-const path = require("path");
 const { z } = require("zod");
 const MenuItem = require("../models/MenuItem");
 const { sendError, issuesToDetails } = require("../utils/respond");
-const { UPLOAD_DIR } = require("../middleware/uploadImage");
-
-// Deletes a picture file from the disk (only inside our uploads folder)
-const removeFile = (imageUrl) => {
-  if (imageUrl) fs.unlink(path.join(UPLOAD_DIR, path.basename(imageUrl)), () => {});
-};
+const { saveImage, removeFile } = require("../middleware/uploadImage");
 
 // ============================ READ (every logged-in user) ============================
 
@@ -153,16 +146,17 @@ exports.setImage = async (req, res) => {
 
   const itemId = req.params.itemId.toUpperCase();
   const old = await MenuItem.findOne({ itemId }).select("imageUrl");
-  if (!old) {
-    fs.unlink(req.file.path, () => {}); // no product, so the uploaded file is not needed
-    return sendError(res, 404, "NOT_FOUND", "Item not found.");
+  if (!old) return sendError(res, 404, "NOT_FOUND", "Item not found.");
+
+  let imageUrl;
+  try {
+    imageUrl = await saveImage(req.file);
+  } catch (err) {
+    console.error("Photo upload failed:", err.message);
+    return sendError(res, 502, "UPLOAD_FAILED", "Could not upload the photo. Please try again.");
   }
 
-  const item = await MenuItem.findOneAndUpdate(
-    { itemId },
-    { imageUrl: `/uploads/menu/${req.file.filename}` },
-    { new: true }
-  );
+  const item = await MenuItem.findOneAndUpdate({ itemId }, { imageUrl }, { new: true });
   removeFile(old.imageUrl); // the old picture is not needed any more
 
   res.json({ success: true, data: { item } });

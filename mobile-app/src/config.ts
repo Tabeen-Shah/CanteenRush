@@ -1,13 +1,10 @@
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 
-// When the backend is deployed (or runs behind a tunnel), write its FULL address here,
-// for example "https://canteenrush.onrender.com" (no slash at the end).
-// Leave it empty ("") to find the laptop address by itself (home testing):
-// - phone (Expo Go): Expo knows the laptop address it loaded the app from
-// - laptop browser: the address of the page itself
-// The type is written as "string" on purpose, so TypeScript does not treat the empty text as a fixed value.
-const FIXED_URL: string = "";
+// VERSION: Render address + light Cloudinary photos
+// The FULL address of the deployed backend (no slash at the end).
+// Leave it empty ("") to find the laptop address by itself (home testing).
+const FIXED_URL: string = "https://canteenrush.onrender.com";
 
 const PORT = 5000;
 
@@ -26,7 +23,7 @@ export const API_URL = `${SERVER_URL}/api/v1`;
 
 // Full address of a product or deal picture.
 // Cloudinary pictures are asked for in a smaller, lighter copy (max 1000px wide), so they load fast.
-// Old pictures ("/uploads/...") still come from our own server.
+// Do not remove this: without it the big deal banners stay blank on the phone.
 export const imageUri = (path: string) => {
   if (!/^https?:\/\//.test(path)) return `${SERVER_URL}${path}`;
   return path.replace("/image/upload/", "/image/upload/c_limit,w_1000,q_auto,f_auto/");

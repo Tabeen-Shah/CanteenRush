@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 
 export type AuthUser = {
   role: "student" | "staff" | "admin";
@@ -11,44 +12,90 @@ export type AuthUser = {
   contact?: string;
 };
 
+// The first screen of every role (login.tsx has the same list)
+export const homeFor = (role: AuthUser["role"]) =>
+  role === "staff" ? "/staff" : role === "admin" ? "/admin/dashboard" : "/home";
+
 type AuthContextValue = {
   user: AuthUser | null; // null = nobody is logged in
   token: string | null; // the "pass" we show to the server in later requests
-  ready: boolean; // false until the saved login (browser only) has been read
+  ready: boolean; // false until the saved login has been read
   signIn: (token: string, user: AuthUser) => void;
   updateUser: (patch: Partial<AuthUser>) => void; // e.g. after Edit Profile
   signOut: () => void;
 };
 
+type Saved = { token: string; user: AuthUser };
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 const STORAGE_KEY = "canteenrush-session";
 
-// Browser only. sessionStorage belongs to ONE tab: a refresh keeps the login,
-// but another tab (or a new visit) starts logged out, so roles never mix.
-// On the phone the login stays in memory.
+// Browser: sessionStorage belongs to ONE tab, so Student, Staff and Admin tabs never mix.
+// Phone: the login is kept in the phone's secure storage, so the app remembers it after it is closed.
 const webStorage = Platform.OS === "web" && typeof window !== "undefined" ? window.sessionStorage : null;
+
+// True when the login token (JWT) is past its end time
+function isExpired(token: string): boolean {
+  try {
+    let payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    payload += "=".repeat((4 - (payload.length % 4)) % 4);
+    const data = JSON.parse(atob(payload));
+    return typeof data.exp === "number" && data.exp * 1000 <= Date.now();
+  } catch {
+    return false; // if we cannot read it, the server will decide
+  }
+}
+
+async function readSaved(): Promise<Saved | null> {
+  try {
+    const raw = webStorage ? webStorage.getItem(STORAGE_KEY) : await SecureStore.getItemAsync(STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Saved;
+    if (!saved.token || !saved.user || isExpired(saved.token)) {
+      await clearSaved();
+      return null;
+    }
+    return saved;
+  } catch {
+    return null; // a broken saved value is ignored
+  }
+}
+
+async function writeSaved(saved: Saved) {
+  try {
+    const raw = JSON.stringify(saved);
+    if (webStorage) webStorage.setItem(STORAGE_KEY, raw);
+    else await SecureStore.setItemAsync(STORAGE_KEY, raw);
+  } catch {
+    // the login still works for this session
+  }
+}
+
+async function clearSaved() {
+  try {
+    if (webStorage) webStorage.removeItem(STORAGE_KEY);
+    else await SecureStore.deleteItemAsync(STORAGE_KEY);
+  } catch {
+    // nothing to remove
+  }
+}
 
 // Wrap the whole app with this once (in the root _layout.tsx)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
-  const [ready, setReady] = useState(webStorage === null);
+  const [ready, setReady] = useState(false);
 
-  // Browser only: read the saved login once when the app opens
+  // Read the saved login once when the app opens
   useEffect(() => {
-    if (!webStorage) return;
-    try {
-      const saved = webStorage.getItem(STORAGE_KEY);
+    readSaved().then((saved) => {
       if (saved) {
-        const parsed = JSON.parse(saved);
-        setToken(parsed.token);
-        setUser(parsed.user);
+        setToken(saved.token);
+        setUser(saved.user);
       }
-    } catch {
-      // a broken saved value is ignored
-    }
-    setReady(true);
+      setReady(true);
+    });
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -59,18 +106,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn: (newToken, newUser) => {
         setToken(newToken);
         setUser(newUser);
-        webStorage?.setItem(STORAGE_KEY, JSON.stringify({ token: newToken, user: newUser }));
+        writeSaved({ token: newToken, user: newUser });
       },
       updateUser: (patch) => {
-        if (!user) return;
+        if (!user || !token) return;
         const merged = { ...user, ...patch };
         setUser(merged);
-        webStorage?.setItem(STORAGE_KEY, JSON.stringify({ token, user: merged }));
+        writeSaved({ token, user: merged });
       },
       signOut: () => {
         setToken(null);
         setUser(null);
-        webStorage?.removeItem(STORAGE_KEY);
+        clearSaved();
       },
     }),
     [user, token, ready]

@@ -11,7 +11,7 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
-
+require("./middleware/security").applySecurity(app);
 // Product and deal pictures are public files (the phone loads them like normal images)
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 // The logo used on the payment result page

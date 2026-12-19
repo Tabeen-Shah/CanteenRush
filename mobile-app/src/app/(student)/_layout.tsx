@@ -19,7 +19,7 @@ export default function StudentLayout() {
         headerShown: false, // every screen draws its own header
         tabBarActiveTintColor: colors.orange,
         tabBarInactiveTintColor: "#D9B8BC",
-        tabBarStyle: { backgroundColor: colors.maroon, borderTopWidth: 0 },
+        tabBarStyle: { backgroundColor: colors.maroon, borderTopWidth: 0, borderTopLeftRadius: 26, borderTopRightRadius: 26, elevation: 0 },
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
       }}
     >

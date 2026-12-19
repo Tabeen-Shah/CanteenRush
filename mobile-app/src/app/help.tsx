@@ -7,8 +7,8 @@ import ScreenHeader from "../components/ScreenHeader";
 
 // Change these to the real canteen details
 const CANTEEN_PHONE = "0300 0000000";
-const CANTEEN_EMAIL = "canteen@university.edu.pk";
-const CANTEEN_PLACE = "University Canteen, main counter";
+const CANTEEN_EMAIL = "canteen@ptut.edu.pk";
+const CANTEEN_PLACE = "PTUT Canteen, Main Counter";
 const CANTEEN_HOURS = "Monday to Friday, 8:00 AM to 4:00 PM";
 
 const FAQ = [
@@ -56,11 +56,11 @@ export default function Help() {
                 <Animated.View
                   key={item.q}
                   entering={FadeInDown.delay(index * 60).duration(350)}
-                  style={styles.faqCard}
+                  style={[styles.faqCard, isOpen && styles.faqCardOpen]}
                 >
                   <Pressable style={styles.faqTop} onPress={() => setOpen(isOpen ? null : index)}>
-                    <Text style={styles.question}>{item.q}</Text>
-                    <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={20} color={colors.muted} />
+                    <Text style={[styles.question, isOpen && styles.questionOpen]}>{item.q}</Text>
+                    <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={20} color={isOpen ? colors.orange : colors.muted} />
                   </Pressable>
                   {isOpen && (
                     <Animated.Text entering={FadeIn.duration(250)} style={styles.answer}>
@@ -120,6 +120,19 @@ const styles = StyleSheet.create({
   faqTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14 },
   question: { flex: 1, fontSize: 15, fontWeight: "700", color: colors.text, paddingRight: 8 },
   answer: { fontSize: 14, lineHeight: 21, color: colors.muted, paddingBottom: 14 },
+
+  // The question that is open
+  faqCardOpen: {
+    backgroundColor: "#FFF1E3",
+    borderColor: colors.orange,
+    borderLeftWidth: 4,
+    shadowColor: "#4F060E",
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  questionOpen: { color: colors.maroon },
 
   contactCard: {
     backgroundColor: colors.white,

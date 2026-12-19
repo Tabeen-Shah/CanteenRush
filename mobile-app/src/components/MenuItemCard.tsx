@@ -149,6 +149,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 10,
+    // Soft maroon shadow: the card looks lifted from the page
+    shadowColor: "#4F060E",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
   dimmed: { opacity: 0.55 },
 

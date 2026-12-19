@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "676211112146",
+    "project_id": "canteenrush-468b3",
+    "storage_bucket": "canteenrush-468b3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:676211112146:android:d93d07b7fe05ca3865d50b",
+        "android_client_info": {
+          "package_name": "com.tabeenshah.canteenrush"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSOa55qzVIl7d1IW1fPi0ndJq7_XqB7Bo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

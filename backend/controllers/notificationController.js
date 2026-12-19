@@ -1,6 +1,9 @@
+
 const mongoose = require("mongoose");
 const { z } = require("zod");
 const Notification = require("../models/Notification");
+const Student = require("../models/Student");
+const { TOKEN_PATTERN } = require("../utils/push");
 
 const sendError = (res, status, code, message, details) =>
   res.status(status).json({ success: false, error: { code, message, details } });
@@ -57,5 +60,38 @@ exports.markRead = async (req, res) => {
   }
 
   await Notification.updateMany(filter, { isRead: true });
+  return res.json({ success: true, data: {} });
+};
+
+// POST /api/v1/notifications/push-token : { "token": "ExponentPushToken[...]" }  (student only)
+// The phone sends its push token after login, so the server can reach it when the app is closed.
+const tokenSchema = z.object({
+  token: z.string().trim().regex(TOKEN_PATTERN, "Invalid push token."),
+});
+
+exports.savePushToken = async (req, res) => {
+  if (req.user.role !== "student") {
+    return sendError(res, 403, "FORBIDDEN", "Only students can register a phone.");
+  }
+
+  const parsed = tokenSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return sendError(res, 400, "VALIDATION_ERROR", "Invalid push token.");
+  }
+  const { token } = parsed.data;
+
+  // One phone belongs to one student: if another student used this phone before, he stops receiving its alerts
+  await Student.updateMany({ pushToken: token, studentId: { $ne: req.user.id } }, { $unset: { pushToken: 1 } });
+  await Student.updateOne({ studentId: req.user.id }, { pushToken: token });
+
+  return res.json({ success: true, data: {} });
+};
+
+// DELETE /api/v1/notifications/push-token : forget this student's phone (for logout)
+exports.removePushToken = async (req, res) => {
+  if (req.user.role !== "student") {
+    return sendError(res, 403, "FORBIDDEN", "Only students can register a phone.");
+  }
+  await Student.updateOne({ studentId: req.user.id }, { $unset: { pushToken: 1 } });
   return res.json({ success: true, data: {} });
 };

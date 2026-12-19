@@ -25,6 +25,8 @@ const studentSchema = new mongoose.Schema(
     // Stores the bcrypt hash (about 60 characters), never the real password
     password: { type: String, required: true, select: false, minlength: 8 },
     isActive: { type: Boolean, default: true },
+    // Expo push token of the student's phone (set by the app after login); never sent to the app
+    pushToken: { type: String, select: false },
   },
   { timestamps: true }
 );

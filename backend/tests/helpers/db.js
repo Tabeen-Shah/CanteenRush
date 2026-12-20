@@ -7,7 +7,16 @@ async function connect() {
   if (!uri) throw new Error("MONGO_TEST_URI is missing. Run the tests with: npm test");
 
   const dbName = `canteenrush_test_${crypto.randomBytes(4).toString("hex")}`;
-  await mongoose.connect(uri, { dbName });
+  // Under Jest the driver cannot load the "os" module by itself and would send empty client information,
+  // which a real MongoDB server refuses. Giving it the module here fixes that (tests only, not the live server).
+  const options = { dbName };
+  try {
+    await mongoose.connect(uri, { ...options, runtimeAdapters: { os: require("os") } });
+  } catch (err) {
+    // An older driver does not know this option: connect without it
+    if (!/runtimeadapters/i.test(String(err && err.message))) throw err;
+    await mongoose.connect(uri, options);
+  }
 
   // Safety guard: never run against a database that is not a test database
   if (!mongoose.connection.name.includes("_test")) {

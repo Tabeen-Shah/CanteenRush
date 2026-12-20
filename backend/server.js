@@ -18,6 +18,19 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use("/public", express.static(path.join(__dirname, "public")));
 
 // test route
+// Health check for the uptime monitor: answers 200 only when the database is connected
+app.get("/health", (req, res) => {
+  const dbOk = require("mongoose").connection.readyState === 1;
+  res.status(dbOk ? 200 : 503).json({
+    success: dbOk,
+    data: {
+      status: dbOk ? "ok" : "degraded",
+      database: dbOk ? "connected" : "disconnected",
+      uptimeSeconds: Math.round(process.uptime()),
+    },
+  });
+});
+
 app.get("/", (req, res) => {
   res.send("API is running...");
 });

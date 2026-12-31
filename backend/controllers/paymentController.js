@@ -192,33 +192,45 @@ async function placeOrder(session) {
 // POST /api/v1/payments/webhook  (called by Safepay itself, so there is no login here)
 // The signature proves that the message really comes from Safepay.
 exports.webhook = async (req, res) => {
-  const data = req.body?.data;
+  const body = req.body ?? {};
 
-  // Other events are of no use to us
-  if (data?.type !== "payment:created") {
-    console.log("[PAYMENT] webhook event ignored, type:", data?.type);
+  // Two formats exist: new "payment.succeeded" (type on top) and old "payment:created" (type inside data)
+  const isNew = body.type === "payment.succeeded";
+  const isOld = body.data?.type === "payment:created";
+  if (!isNew && !isOld) {
+    console.log("[PAYMENT] webhook event ignored, type:", body.type ?? body.data?.type);
     return res.sendStatus(200);
   }
 
+  // The signature proves that the message really comes from Safepay (HMAC with our shared secret).
+  // We accept the known ways Safepay signs it, all of them need the secret.
   const secret = process.env.SAFEPAY_WEBHOOK_SECRET || "";
   const signature = String(req.headers["x-sfpy-signature"] || "");
-  const expected = crypto.createHmac("sha512", secret).update(JSON.stringify(data)).digest("hex");
-  const genuine =
-    signature.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+  const candidates = [];
+  for (const algo of ["sha512", "sha256"]) {
+    for (const payload of [body.data, body]) {
+      candidates.push(crypto.createHmac(algo, secret).update(JSON.stringify(payload)).digest("hex"));
+    }
+  }
+  const genuine = candidates.some(
+    (expected) =>
+      signature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  );
   if (!genuine) {
-    console.warn("[PAYMENT] webhook with a wrong signature was refused");
+    console.warn("[PAYMENT] webhook with a wrong signature was refused, header present:", signature.length > 0);
     return res.sendStatus(400);
   }
 
-  const note = data.notification ?? {};
+  const note = isNew ? body.data ?? {} : body.data.notification ?? {};
   const sessionId = note.metadata?.order_id;
   const session = sessionId ? await CheckoutSession.findOne({ sessionId }) : null;
   if (!session) {
     console.log("[PAYMENT] webhook for an unknown session, ignored:", sessionId);
     return res.sendStatus(200);
   }
-  if (note.state !== "PAID") return res.sendStatus(200);
+  // New format: "payment.succeeded" already means paid. Old format: state must be PAID.
+  if (!isNew && note.state !== "PAID") return res.sendStatus(200);
 
   // The tracker, the amount and the currency must match what WE asked for
   if (!session.tracker || note.tracker !== session.tracker) {
@@ -234,7 +246,7 @@ exports.webhook = async (req, res) => {
     return res.sendStatus(200);
   }
 
-  const paid = { status: "PAID", paidAt: new Date(), safepayReference: String(note.reference ?? "") };
+  const paid = { status: "PAID", paidAt: new Date(), safepayReference: String(note.reference ?? body.token ?? "") };
 
   // Normal case: the hold is still ours (even a few seconds after 5 minutes, until the timer ran).
   // ONE atomic step: Safepay may send the same webhook again, only the first one counts.

@@ -24,6 +24,20 @@ async function getSafepay() {
   return safepayClient;
 }
 
+// New Safepay client (v3 API). Used for the payment session and the checkout URL.
+let safepayCore = null;
+function getSafepayCore() {
+  if (!safepayCore) {
+    const Safepay = require("@sfpy/node-core");
+    const isProd = process.env.SAFEPAY_ENV === "production";
+    safepayCore = Safepay(process.env.SAFEPAY_SECRET_KEY, {
+      authType: "secret",
+      host: isProd ? "https://api.getsafepay.com" : "https://sandbox.api.getsafepay.com",
+    });
+  }
+  return safepayCore;
+}
+
 // Plain copy of the held lines (name and price are the ones the student saw)
 const linesOf = (session) =>
   session.items.map((line) => ({
@@ -92,16 +106,34 @@ exports.startCheckout = async (req, res) => {
   }
 
   try {
-    const safepay = await getSafepay();
-    const { token } = await safepay.payments.create({ amount: stock.total, currency: "PKR" });
+    const safepay = getSafepayCore();
+    const env = process.env.SAFEPAY_ENV === "production" ? "production" : "sandbox";
     const base = process.env.SERVER_PUBLIC_URL;
-    const checkoutUrl = safepay.checkout.create({
-      token,
-      orderId: sessionId,
-      cancelUrl: `${base}/cancel`,
-      redirectUrl: `${base}/return`,
-      source: "custom",
-      webhooks: true,
+
+    // 1) Create the payment session (amount is in paisa, so rupees x 100)
+    const setup = await safepay.payments.session.setup({
+      merchant_api_key: process.env.SAFEPAY_PUBLIC_KEY,
+      intent: "CYBERSOURCE",
+      mode: "payment",
+      currency: "PKR",
+      amount: Math.round(stock.total * 100),
+      metadata: { source: "hosted", order_id: sessionId },
+    });
+    const token = setup.data.tracker.token;
+
+    // 2) Get a short-lived passport token for the hosted checkout page
+    const passport = await safepay.client.passport.create();
+    const tbt = typeof passport.data === "string" ? passport.data : passport.data?.token;
+
+    // 3) Build the hosted checkout URL
+    const checkoutUrl = safepay.checkout.createCheckoutUrl({
+      env,
+      tbt,
+      tracker: token,
+      source: "hosted",
+      order_id: sessionId,
+      redirect_url: `${base}/return`,
+      cancel_url: `${base}/cancel`,
     });
 
     await CheckoutSession.updateOne({ sessionId }, { tracker: token, returnUrl: parsed.data.returnUrl ?? "" });
@@ -110,7 +142,7 @@ exports.startCheckout = async (req, res) => {
       .status(201)
       .json({ success: true, data: { sessionId, checkoutUrl, total: stock.total, expiresAt } });
   } catch (err) {
-    console.error("startCheckout failed:", err?.response?.data ?? err.message ?? err);
+    console.error("startCheckout failed:", err?.status, err?.message, JSON.stringify(err?.data ?? ""));
     await closeHold(sessionId, "FAILED", "GATEWAY_ERROR"); // the stock goes back
     return sendError(res, 502, "PAYMENT_GATEWAY_ERROR", "Could not start the payment. Please try again.");
   }
@@ -163,7 +195,10 @@ exports.webhook = async (req, res) => {
   const data = req.body?.data;
 
   // Other events are of no use to us
-  if (data?.type !== "payment:created") return res.sendStatus(200);
+  if (data?.type !== "payment:created") {
+    console.log("[PAYMENT] webhook event ignored, type:", data?.type);
+    return res.sendStatus(200);
+  }
 
   const secret = process.env.SAFEPAY_WEBHOOK_SECRET || "";
   const signature = String(req.headers["x-sfpy-signature"] || "");
@@ -190,7 +225,10 @@ exports.webhook = async (req, res) => {
     console.warn("[PAYMENT] tracker mismatch for session", sessionId);
     return res.sendStatus(400);
   }
-  if (Number(note.amount) !== session.total || note.currency !== "PKR") {
+  // The session was created in paisa (x 100), so accept the amount in rupees or in paisa
+  const sentAmount = Number(note.amount);
+  const amountOk = sentAmount === session.total || sentAmount === session.total * 100;
+  if (!amountOk || note.currency !== "PKR") {
     await closeHold(sessionId, "FAILED", "AMOUNT_MISMATCH");
     console.warn("[PAYMENT] amount mismatch for session", sessionId);
     return res.sendStatus(200);
@@ -250,4 +288,3 @@ exports.getStatus = async (req, res) => {
     },
   });
 };
-

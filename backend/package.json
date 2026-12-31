@@ -17,6 +17,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@sfpy/node-core": "^0.4.0",
     "@sfpy/node-sdk": "^3.0.2",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
